@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>几何画板 GeoLab · 动点与轨迹探究实验室</title>
+<style>
+:root{--bg:#0b0e1a;--panel:rgba(20,26,46,.72);--line:rgba(120,140,255,.18);--tx:#dfe6ff;--dim:#8b93b8;--ac:#6ea8ff;--ac2:#b48bff}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:radial-gradient(1200px 800px at 70% -10%,#1a2350 0%,var(--bg) 55%);color:var(--tx);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;display:flex}
+#stage{flex:1;position:relative;min-width:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#hud{position:absolute;left:14px;top:12px;padding:8px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(10px);font-size:12px;color:var(--dim);pointer-events:none}
+#hud b{color:var(--tx);font-weight:600}
+#tip{position:absolute;left:14px;bottom:12px;padding:6px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:12px;color:var(--dim);pointer-events:none}
+aside{width:340px;min-width:340px;height:100%;overflow-y:auto;padding:16px 16px 26px;background:linear-gradient(180deg,rgba(16,20,40,.92),rgba(10,13,26,.92));border-left:1px solid var(--line);backdrop-filter:blur(14px)}
+aside::-webkit-scrollbar{width:8px}aside::-webkit-scrollbar-thumb{background:#2a3358;border-radius:4px}
+h1{font-size:20px;letter-spacing:.5px;background:linear-gradient(90deg,#7fb2ff,#c9a6ff,#7ff0d4);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-size:12px;color:var(--dim);margin:2px 0 14px}
+h2{font-size:12px;color:var(--ac);letter-spacing:2px;margin:16px 0 8px;text-transform:uppercase}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+select,input[type=text],textarea{width:100%;background:#0e1430;border:1px solid var(--line);color:var(--tx);border-radius:9px;padding:7px 9px;font:13px/1.5 Consolas,"Microsoft YaHei",monospace;outline:none}
+select:focus,input:focus,textarea:focus{border-color:var(--ac)}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}
+.row label{flex:0 0 76px;font-size:12px;color:var(--dim)}
+.row .val{flex:0 0 52px;text-align:right;font-size:12px;color:var(--ac2);font-family:Consolas,monospace}
+input[type=range]{flex:1;accent-color:var(--ac)}
+button{background:linear-gradient(135deg,#2b3a7a,#3a2b7a);border:1px solid var(--line);color:var(--tx);border-radius:9px;padding:7px 10px;font-size:12px;cursor:pointer;transition:.15s}
+button:hover{filter:brightness(1.35);transform:translateY(-1px)}
+button.pri{background:linear-gradient(135deg,#3556c9,#7a3fd1)}
+.btns{display:flex;flex-wrap:wrap;gap:7px}
+.btns button{flex:1 1 45%}
+#objList{max-height:170px;overflow-y:auto;font-size:12px}
+#objList .it{display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-radius:7px}
+#objList .it:hover{background:#1a2350}
+#objList .del{cursor:pointer;color:#ff7d9c;padding:0 5px}
+#meas{font-size:12px;color:var(--dim);white-space:pre-line;max-height:120px;overflow-y:auto}
+.hint{font-size:11px;color:var(--dim);margin-top:6px}
+a{color:var(--ac);text-decoration:none}a:hover{text-decoration:underline}
+#err{color:#ff8fa8;font-size:12px;margin-top:6px;white-space:pre-line}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{flex:0 0 auto;padding:5px 9px}
+.fb{display:flex;gap:6px;align-items:center;margin:6px 0}
+.fb .sw{flex:0 0 12px;width:12px;height:12px;border-radius:4px;cursor:pointer}
+.fb input{flex:1;min-width:0}
+.fb .badge{flex:0 0 auto;font-size:10px;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:2px 5px}
+.fb .tg,.fb .del{flex:0 0 auto;padding:4px 7px;font-size:11px}
+.fb .del{color:#ff7d9c}
+.fb.bad input{border-color:#ff7d9c}
+.fb .fe{font-size:11px;color:#ff8fa8;margin:-2px 0 6px 18px;white-space:pre-line}
+#moverRow{display:none}
+footer{margin-top:14px;font-size:11px;color:var(--dim)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="hud"></div>
+  <div id="tip">拖拽动点 · 滚轮缩放 · 空白处拖动平移 · 双击添加自由点 · 右键删除对象 · 动点自建后点播放</div>
+</div>
+<aside>
+  <h1>几何画板 GeoLab</h1>
+  <div class="sub">动点 · 轨迹 · 公式区块 — 几何探究实验室</div>
+
+  <h2>探究示例（可选）</h2>
+  <div class="card"><select id="preset"></select>
+    <div class="hint" id="presetDesc"></div>
+  </div>
+
+  <h2>动点控制台</h2>
+  <div class="card">
+    <div class="btns"><button id="bPlay" class="pri">播放</button><button id="bTrace">轨迹：开</button><button id="bClear">清除轨迹</button></div>
+    <div class="row"><label>动画速度</label><input type="range" id="pSpeed" min="5" max="300" value="60"><span class="val" id="oSpeed"></span></div>
+    <div class="row"><label>轨迹长度</label><input type="range" id="pTrail" min="200" max="6000" step="100" value="2400"><span class="val" id="oTrail"></span></div>
+    <div class="row" id="moverRow"><label>动点速度</label><input type="range" id="pMspd" min="-300" max="300" step="5" value="100"><span class="val" id="oMspd"></span></div>
+  </div>
+
+  <h2>公式区块（每块一条曲线）</h2>
+  <div class="card">
+    <div id="fBlocks"></div>
+    <div class="btns" style="margin-top:8px"><button id="bAddF" class="pri">＋ 添加公式区块</button><button id="bClearF">清空全部区块</button></div>
+    <div class="chips" style="margin-top:8px">
+      <button data-f="y=sin(x)">y=sin(x)</button><button data-f="r=2+cos(3*t)">玫瑰线</button><button data-f="x=3*cos(t);y=2*sin(t)">椭圆</button><button data-f="y=x^2/4">抛物线</button><button data-f="(x^2+y^2-1)^3=x^2*y^3">心形隐式</button><button data-f="x=16*sin(t)^3;y=13*cos(t)-5*cos(2*t)-2*cos(3*t)-cos(4*t)">心形参数</button>
+    </div>
+    <div id="err"></div>
+    <div class="hint">每块独立编译、独立颜色与显隐，互不干扰；类型自动识别：y=f(x)、x=f(y)、r=f(θ)（用 t 表示 θ）、参数 x=..;y=..、隐式 F(x,y)=0。函数：sin cos tan asin acos atan sqrt abs ln log exp floor min max pow mod pi e，^ 为乘方，支持隐式乘法 2x、3sin(x)。</div>
+  </div>
+
+  <h2>构造工具</h2>
+  <div class="card"><div class="chips" id="tools">
+    <button data-t="select">选择/拖拽</button><button data-t="point">自由点</button><button data-t="mid">中点</button><button data-t="seg">线段</button><button data-t="line">直线</button><button data-t="circle">圆(心+点)</button><button data-t="perp">垂线</button><button data-t="para">平行线</button><button data-t="inter">交点</button><button data-t="reflect">对称点</button><button data-t="oncircle">圆上动点</button><button data-t="onseg">线上动点</button><button data-t="oncurve">曲线动点</button>
+  </div><div class="hint" id="toolHint">选择模式：拖拽动点/自由点。</div></div>
+
+  <h2>对象</h2>
+  <div class="card"><div id="objList"></div></div>
+
+  <h2>度量</h2>
+  <div class="card"><div id="meas">（选中点/线后显示坐标、距离、长度）</div></div>
+
+  <h2>视图与分享</h2>
+  <div class="card">
+    <div class="row"><label>网格</label><input type="range" id="pGrid" min="0" max="1" step="1" value="1"><span class="val" id="oGrid">开</span></div>
+    <div class="btns"><button id="bShot">截图 PNG</button><button id="bExp">导出工程</button><button id="bImp">导入工程</button><button id="bLink">复制种子链接</button><button id="bResetView">复位视图</button></div>
+  </div>
+
+  <footer>
+    文献与致敬：<a href="https://jsxgraph.org" target="_blank">JSXGraph</a> · <a href="https://www.geogebra.org" target="_blank">GeoGebra</a> · <a href="https://github.com/jsxgraph/jsxgraph" target="_blank">jsxgraph/jsxgraph</a> · <a href="https://github.com/josdejong/mathjs" target="_blank">mathjs</a> · <a href="https://github.com/mauriciopoppe/function-plot" target="_blank">function-plot</a><br>
+    MIT License · <a href="https://github.com/Jerrynonename/geolab" target="_blank">github.com/Jerrynonename/geolab</a>
+  </footer>
+</aside>
+<input type="file" id="fImp" accept=".json,application/json" style="display:none">
+<script>
+'use strict';
+/* ============ 表达式引擎：编译为闭包，无 eval ============ */
+const FUNCS={sin:Math.sin,cos:Math.cos,tan:Math.tan,asin:Math.asin,acos:Math.acos,atan:Math.atan,sqrt:Math.sqrt,abs:Math.abs,ln:Math.log,log:Math.log10,exp:Math.exp,floor:Math.floor,ceil:Math.ceil,round:Math.round,min:Math.min,max:Math.max,pow:Math.pow,mod:(a,b)=>a-b*Math.floor(a/b),sign:Math.sign};
+const CONSTS={pi:Math.PI,e:Math.E};
+function tokenize(s){
+  const toks=[];let i=0;
+  const isD=c=>c>='0'&&c<='9';
+  const isA=c=>/[a-zA-Z_]/.test(c);
+  while(i<s.length){
+    const c=s[i];
+    if(c===' '||c==='\t'){i++;continue;}
+    if(isD(c)||(c==='.'&&isD(s[i+1]))){let j=i;while(j<s.length&&(isD(s[j])||s[j]==='.'))j++;toks.push({t:'num',v:parseFloat(s.slice(i,j))});i=j;continue;}
+    if(isA(c)){let j=i;while(j<s.length&&(isA(s[j])||isD(s[j])))j++;toks.push({t:'id',v:s.slice(i,j).toLowerCase()});i=j;continue;}
+    if('+-*/^(),;='.includes(c)){toks.push({t:c});i++;continue;}
+    throw new Error('无法识别字符「'+c+'」');
+  }
+  return toks;
+}
+function compile(src){
+  const toks=tokenize(src);let p=0;
+  const peek=()=>toks[p],next=()=>toks[p++];
+  function expr(){let n=term();while(peek()&&(peek().t==='+'||peek().t==='-')){const op=next().t,r=term();const l=n;n=op==='+'?(x,y,t)=>l(x,y,t)+r(x,y,t):(x,y,t)=>l(x,y,t)-r(x,y,t);}return n;}
+  function term(){let n=unary();for(;;){const k=peek();
+    if(k&&(k.t==='*'||k.t==='/')){next();const r=unary();const l=n;n=k.t==='*'?(x,y,t)=>l(x,y,t)*r(x,y,t):(x,y,t)=>l(x,y,t)/r(x,y,t);}
+    else if(k&&(k.t==='num'||k.t==='id'||k.t==='(')){const r=unary();const l=n;n=(x,y,t)=>l(x,y,t)*r(x,y,t);}
+    else break;}return n;}
+  function unary(){const k=peek();if(k&&k.t==='-'){next();const n=unary();return (x,y,t)=>-n(x,y,t);}if(k&&k.t==='+'){next();return unary();}return power();}
+  function power(){const b=atom();if(peek()&&peek().t==='^'){next();const e=unary();return (x,y,t)=>Math.pow(b(x,y,t),e(x,y,t));}return b;}
+  function atom(){const k=next();if(!k)throw new Error('表达式不完整');
+    if(k.t==='num'){const v=k.v;return ()=>v;}
+    if(k.t==='('){const n=expr();if(!peek()||peek().t!==')')throw new Error('缺少右括号');next();return n;}
+    if(k.t==='id'){const name=k.v;
+      if(peek()&&peek().t==='('){next();const args=[expr()];while(peek()&&peek().t===','){next();args.push(expr());}if(!peek()||peek().t!==')')throw new Error('缺少右括号');next();
+        const f=FUNCS[name];if(!f)throw new Error('未知函数「'+name+'」');
+        if(args.length===1){const a=args[0];return (x,y,t)=>f(a(x,y,t));}
+        if(args.length===2){const a=args[0],b=args[1];return (x,y,t)=>f(a(x,y,t),b(x,y,t));}
+        throw new Error('函数「'+name+'」参数过多');}
+      if(name==='x')return x=>x;if(name==='y')return (x,y)=>y;if(name==='t')return (x,y,t)=>t;
+      if(name in CONSTS){const v=CONSTS[name];return ()=>v;}
+      throw new Error('未知符号「'+name+'」');}
+    throw new Error('意外的符号');}
+  const f=expr();if(p<toks.length)throw new Error('多余的尾部内容');
+  return f;
+}
+/* ============ 状态 ============ */
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+const view={cx:0,cy:0,scale:60};
+let pts=[],segs=[],lines=[],circles=[],curves=[],trails=[];
+let blocks=[],bid=0;
+let pid=0,sel=null,tool='select',pending=[];
+let playing=false,speed=0.6,trailMax=2400,showGrid=true,traceOn=true;
+let mouse={x:0,y:0,down:false,drag:null,pan:null};
+const PAL=['#6ea8ff','#ff7d9c','#7ff0d4','#ffd479','#c9a6ff','#8aff80','#ff9d5c','#79d4ff'];
+function addPoint(o){const p=Object.assign({id:++pid,kind:'free',x:0,y:0,trail:[],color:PAL[pts.length%PAL.length],label:'P'+pid},o);pts.push(p);return p;}
+function ptById(id){return pts.find(p=>p.id===id);}
+function resolve(p){ // 派生点实时求值
+  if(p.kind==='mid'){const a=ptById(p.a),b=ptById(p.b);if(a&&b){p.x=(a.x+b.x)/2;p.y=(a.y+b.y)/2;}}
+  else if(p.kind==='onseg'){const a=ptById(p.a),b=ptById(p.b);if(a&&b){p.x=a.x+(b.x-a.x)*p.t;p.y=a.y+(b.y-a.y)*p.t;}}
+  else if(p.kind==='oncircle'){const c=ptById(p.c);if(c){const r=ptById(p.r);const R=r?Math.hypot(r.x-c.x,r.y-c.y):p.R||2;p.x=c.x+R*Math.cos(p.ang);p.y=c.y+R*Math.sin(p.ang);}}
+  else if(p.kind==='inter'){const o1=objById(p.o1),o2=objById(p.o2);const q=intersect(o1,o2,p.which||0);if(q){p.x=q.x;p.y=q.y;}}
+  else if(p.kind==='reflect'){const m=ptById(p.m),l=objById(p.line);if(m&&l){const q=reflectPt(m,l);p.x=q.x;p.y=q.y;}}
+  return p;
+}
+function objById(id){return pts.find(p=>p.id===id)||segs.find(s=>s.id===id)||lines.find(l=>l.id===id)||circles.find(c=>c.id===id);}
+function lineOf(o){ // 归一为 {px,py,dx,dy}
+  if(!o)return null;
+  if(o.type==='seg'||o.type==='line'){const a=resolve(ptById(o.a)),b=resolve(ptById(o.b));if(!a||!b)return null;return {px:a.x,py:a.y,dx:b.x-a.x,dy:b.y-a.y};}
+  if(o.type==='perp'||o.type==='para'){const base=lineOf(objById(o.base));const p=resolve(ptById(o.p));if(!base||!p)return null;let dx=base.dx,dy=base.dy;if(o.type==='perp'){const t=dx;dx=-dy;dy=t;}return {px:p.x,py:p.y,dx,dy};}
+  return null;
+}
+function intersect(o1,o2,which){
+  const L1=lineOf(o1),L2=lineOf(o2);
+  if(L1&&L2){const d=L1.dx*L2.dy-L1.dy*L2.dx;if(Math.abs(d)<1e-9)return null;const t=((L2.px-L1.px)*L2.dy-(L2.py-L1.py)*L2.dx)/d;return {x:L1.px+L1.dx*t,y:L1.py+L1.dy*t};}
+  const C=o1&&o1.type==='circle'?o1:(o2&&o2.type==='circle'?o2:null);
+  const L=C===o1?L2:L1;
+  if(C&&L){const c=resolve(ptById(C.c)),r=resolve(ptById(C.r));if(!c||!r)return null;const R=Math.hypot(r.x-c.x,r.y-c.y);
+    const fx=L.px-c.x,fy=L.py-c.y;const a=L.dx*L.dx+L.dy*L.dy,b=2*(fx*L.dx+fy*L.dy),cc=fx*fx+fy*fy-R*R;const disc=b*b-4*a*cc;if(disc<0)return null;
+    const t=(-b+(which?1:-1)*Math.sqrt(disc))/(2*a);return {x:L.px+L.dx*t,y:L.py+L.dy*t};}
+  if(o1&&o2&&o1.type==='circle'&&o2.type==='circle'){const c1=resolve(ptById(o1.c)),r1=resolve(ptById(o1.r)),c2=resolve(ptById(o2.c)),r2=resolve(ptById(o2.r));if(!c1||!r1||!c2||!r2)return null;
+    const R1=Math.hypot(r1.x-c1.x,r1.y-c1.y),R2=Math.hypot(r2.x-c2.x,r2.y-c2.y);const d=Math.hypot(c2.x-c1.x,c2.y-c1.y);if(d<1e-9||d>R1+R2||d<Math.abs(R1-R2))return null;
+    const a=(R1*R1-R2*R2+d*d)/(2*d),h=Math.sqrt(Math.max(0,R1*R1-a*a));const mx=c1.x+a*(c2.x-c1.x)/d,my=c1.y+a*(c2.y-c1.y)/d;const s=which?1:-1;
+    return {x:mx+s*h*(c2.y-c1.y)/d,y:my-s*h*(c2.x-c1.x)/d};}
+  return null;
+}
+function reflectPt(m,l){const L=lineOf(l);if(!L)return {x:m.x,y:m.y};const t=((m.x-L.px)*L.dx+(m.y-L.py)*L.dy)/(L.dx*L.dx+L.dy*L.dy);const fx=L.px+L.dx*t,fy=L.py+L.dy*t;return {x:2*fx-m.x,y:2*fy-m.y};}
+/* ============ 坐标变换 ============ */
+const sx=x=>W/2+(x-view.cx)*view.scale, sy=y=>H/2-(y-view.cy)*view.scale;
+const wx=X=>(X-W/2)/view.scale+view.cx, wy=Y=>(H/2-Y)/view.scale+view.cy;
+function resize(){DPR=window.devicePixelRatio||1;const r=cv.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*DPR;cv.height=H*DPR;}
+window.addEventListener('resize',resize);
+/* ============ 公式区块：逐块编译、独立显隐 ============ */
+function parseCurve(src){
+  src=src.trim();if(!src)throw new Error('空公式');
+  if(src.includes(';')){const m=src.split(';');const fx=m.find(s=>/^\s*x\s*=/.test(s)),fy=m.find(s=>/^\s*y\s*=/.test(s));if(!fx||!fy)throw new Error('参数式需 x=..;y=..');
+    return {kind:'param',fx:compile(fx.split('=').slice(1).join('=')),fy:compile(fy.split('=').slice(1).join('=')),src};}
+  const eq=src.split('=');
+  if(eq.length===2){const L=eq[0].trim().toLowerCase(),R=compile(eq[1]);
+    if(L==='y')return {kind:'y',f:R,src};
+    if(L==='x')return {kind:'x',f:R,src};
+    if(L==='r')return {kind:'r',f:R,src};
+    const fl=compile(L);return {kind:'implicit',f:(x,y)=>fl(x,y,0)-R(x,y,0),src};}
+  const f=compile(src);return {kind:'implicit',f:(x,y)=>f(x,y,0),src};
+}
+const KIND_NAME={y:'函数',x:'反函数',r:'极坐标',param:'参数',implicit:'隐式'};
+function compileBlock(b){
+  b.err='';b.curve=null;
+  if(!b.src.trim())return;
+  try{const c=parseCurve(b.src);c.color=b.color;c.src=b.src.trim();c.bid=b.id;b.curve=c;}
+  catch(e){b.err=e.message;}
+}
+function rebuildCurves(){curves=blocks.filter(b=>b.visible&&b.curve).map(b=>b.curve);}
+function blockById(id){return blocks.find(b=>b.id===id);}
+function addBlock(src,opts){
+  const b=Object.assign({id:++bid,src:src||'',color:PAL[(bid-1)%PAL.length],visible:true,curve:null,err:''},opts||{});
+  compileBlock(b);blocks.push(b);rebuildCurves();renderBlocks();refreshList();return b;
+}
+function removeBlock(id){blocks=blocks.filter(b=>b.id!==id);pts=pts.filter(p=>p.bid!==id);rebuildCurves();renderBlocks();refreshList();}
+function renderBlocks(){
+  const wrap=document.getElementById('fBlocks');wrap.innerHTML='';
+  blocks.forEach(b=>{
+    const row=document.createElement('div');row.className='fb'+(b.err?' bad':'');
+    const sw=document.createElement('span');sw.className='sw';sw.style.background=b.color;sw.title='点击换色';
+    sw.addEventListener('click',()=>{const i=PAL.indexOf(b.color);b.color=PAL[(i+1)%PAL.length];if(b.curve)b.curve.color=b.color;renderBlocks();});
+    const inp=document.createElement('input');inp.type='text';inp.value=b.src;inp.spellcheck=false;inp.placeholder='如 y=sin(x) 或 x=..;y=..';
+    const badge=document.createElement('span');badge.className='badge';badge.textContent=b.curve?KIND_NAME[b.curve.kind]:(b.err?'错误':'待输入');
+    const fe=document.createElement('div');fe.className='fe';fe.textContent=b.err;fe.style.display=b.err?'':'none';
+    let tm=null;
+    inp.addEventListener('input',()=>{b.src=inp.value;clearTimeout(tm);tm=setTimeout(()=>{compileBlock(b);rebuildCurves();row.classList.toggle('bad',!!b.err);badge.textContent=b.curve?KIND_NAME[b.curve.kind]:(b.err?'错误':'待输入');fe.textContent=b.err;fe.style.display=b.err?'':'none';refreshList();},250);});
+    const tg=document.createElement('button');tg.className='tg';tg.textContent=b.visible?'显':'隐';tg.title='显示/隐藏该区块';
+    tg.addEventListener('click',()=>{b.visible=!b.visible;rebuildCurves();renderBlocks();refreshList();});
+    const del=document.createElement('button');del.className='del';del.textContent='×';del.title='删除该区块';
+    del.addEventListener('click',()=>removeBlock(b.id));
+    row.append(sw,inp,badge,tg,del);wrap.appendChild(row);wrap.appendChild(fe);
+  });
+  if(!blocks.length){const d=document.createElement('div');d.className='hint';d.textContent='暂无公式区块：点「＋ 添加公式区块」或下方示例芯片，每块独立绘制。';wrap.appendChild(d);}
+}
+function showErr(s){document.getElementById('err').textContent=s;}
+/* ============ 示例（可选加载，默认暂停） ============ */
+const PRESETS=[
+ {name:'弦上动点 · 中点轨迹（圆）',desc:'P 绕圆运动，M 为定点 A 与 P 的中点 → 轨迹是缩小的圆。拖动 A 观察轨迹圆随之变化。',build(){
+   const O=addPoint({kind:'free',x:0,y:0,label:'O'});const R=addPoint({kind:'free',x:3,y:0,label:'R'});
+   circles.push({id:++pid,type:'circle',c:O.id,r:R.id});
+   const A=addPoint({kind:'free',x:-4,y:1.5,label:'A'});
+   const P=addPoint({kind:'oncircle',c:O.id,r:R.id,ang:0,spd:1,label:'P'});
+   const M=addPoint({kind:'mid',a:A.id,b:P.id,label:'M'});
+   segs.push({id:++pid,type:'seg',a:A.id,b:P.id});return [P];}},
+ {name:'将军饮马 · 对称最短路径',desc:'A、B 在直线同侧，P 在直线上滑动；作 A 的对称点 A′，AP+PB 的最小值在 A′、P、B 共线时取得。观察度量和。',build(){
+   const A=addPoint({kind:'free',x:-3,y:2.5,label:'A'});const B=addPoint({kind:'free',x:3,y:1.5,label:'B'});
+   const L1=addPoint({kind:'free',x:-6,y:-1,label:'l1'});const L2=addPoint({kind:'free',x:6,y:-1,label:'l2'});
+   const l={id:++pid,type:'line',a:L1.id,b:L2.id};lines.push(l);
+   const A2=addPoint({kind:'reflect',m:A.id,line:l.id,label:'A′'});
+   const P=addPoint({kind:'onseg',a:L1.id,b:L2.id,t:0.5,spd:0.35,label:'P'});
+   segs.push({id:++pid,type:'seg',a:A.id,b:P.id},{id:++pid,type:'seg',a:P.id,b:B.id},{id:++pid,type:'seg',a:A2.id,b:B.id});
+   return [P];}},
+ {name:'直角轨迹 · 泰勒斯圆',desc:'AB 为直径，P 在圆上 → ∠APB 恒为直角。拖动 A/B 改变圆，验证度量。',build(){
+   const A=addPoint({kind:'free',x:-3,y:0,label:'A'});const B=addPoint({kind:'free',x:3,y:0,label:'B'});
+   const O=addPoint({kind:'mid',a:A.id,b:B.id,label:'O'});
+   circles.push({id:++pid,type:'circle',c:O.id,r:B.id});
+   const P=addPoint({kind:'oncircle',c:O.id,r:B.id,ang:0.7,spd:0.8,label:'P'});
+   segs.push({id:++pid,type:'seg',a:A.id,b:P.id},{id:++pid,type:'seg',a:P.id,b:B.id},{id:++pid,type:'seg',a:A.id,b:B.id});return [P];}},
+ {name:'椭圆生成 · 双圆法',desc:'大圆动点 P 与小圆动点 Q 同角速度，取 P 的横坐标与 Q 的纵坐标得 M → 椭圆。',build(){
+   const O=addPoint({kind:'free',x:0,y:0,label:'O'});
+   const R1=addPoint({kind:'free',x:4,y:0,label:'a'});const R2=addPoint({kind:'free',x:2.2,y:0,label:'b'});
+   circles.push({id:++pid,type:'circle',c:O.id,r:R1.id},{id:++pid,type:'circle',c:O.id,r:R2.id});
+   const P=addPoint({kind:'oncircle',c:O.id,r:R1.id,ang:0,spd:1,label:'P'});
+   const Q=addPoint({kind:'oncircle',c:O.id,r:R2.id,ang:0,spd:1,label:'Q'});
+   const M=addPoint({kind:'param2',px:P.id,qy:Q.id,label:'M'});
+   return [P,Q];}},
+ {name:'垂足轨迹 · 圆上垂线',desc:'P 绕圆运动，向定直线作垂线，垂足 F 的轨迹是线段（椭圆投影）。',build(){
+   const O=addPoint({kind:'free',x:0,y:1,label:'O'});const R=addPoint({kind:'free',x:2.5,y:1,label:'R'});
+   circles.push({id:++pid,type:'circle',c:O.id,r:R.id});
+   const L1=addPoint({kind:'free',x:-6,y:-2,label:'l1'});const L2=addPoint({kind:'free',x:6,y:-2,label:'l2'});
+   const l={id:++pid,type:'line',a:L1.id,b:L2.id};lines.push(l);
+   const P=addPoint({kind:'oncircle',c:O.id,r:R.id,ang:0,spd:1,label:'P'});
+   const pl={id:++pid,type:'perp',base:l.id,p:P.id};lines.push(pl);
+   const F=addPoint({kind:'inter',o1:pl.id,o2:l.id,label:'F'});
+   segs.push({id:++pid,type:'seg',a:P.id,b:F.id});return [P];}},
+ {name:'函数探究 · 正弦与摆线',desc:'两个公式区块：y=sin(x) 与摆线参数式；在曲线上自建动点滑行，直观看到周期与拱形。',build(){
+   const b1=addBlock('y=sin(x)');addBlock('x=t-sin(t);y=1-cos(t)');
+   const P=addPoint({kind:'oncurve',bid:b1.id,u:0,spd:1,label:'P'});return [P];}}
+];
+function resolveExtra(p){ // param2 / oncurve
+  if(p.kind==='param2'){const a=ptById(p.px),b=ptById(p.qy);if(a&&b){p.x=a.x;p.y=b.y;}}
+  else if(p.kind==='oncurve'){const b=blockById(p.bid);const c=b&&b.curve;if(!c)return p;
+    if(c.kind==='y'){p.x=p.u;p.y=c.f(p.u,0,0);}
+    else if(c.kind==='param'){p.x=c.fx(0,0,p.u);p.y=c.fy(0,0,p.u);}
+    else if(c.kind==='r'){const r=c.f(0,0,p.u);p.x=r*Math.cos(p.u);p.y=r*Math.sin(p.u);}
+    else {p.x=p.u;p.y=0;}}
+  return p;
+}
+const _resolve=resolve;
+resolve=function(p){_resolve(p);resolveExtra(p);return p;};
+function clearAll(){
+  pts=[];segs=[];lines=[];circles=[];curves=[];trails=[];blocks=[];pid=0;bid=0;sel=null;pending=[];
+  playing=false;document.getElementById('bPlay').textContent='播放';
+  document.getElementById('presetDesc').textContent='空白画布：用构造工具与公式区块自己搭建；动点自建后点播放或拖拽。';
+  renderBlocks();refreshList();
+}
+function loadPreset(i){
+  pts=[];segs=[];lines=[];circles=[];curves=[];trails=[];blocks=[];pid=0;bid=0;sel=null;pending=[];
+  const movers=PRESETS[i].build();
+  movers.forEach(m=>m.trail=[]);
+  playing=false;document.getElementById('bPlay').textContent='播放';
+  document.getElementById('presetDesc').textContent=PRESETS[i].desc+'（示例默认暂停：点播放或拖拽动点）';
+  rebuildCurves();renderBlocks();refreshList();
+}
+/* ============ 绘制 ============ */
+function drawGrid(){
+  if(!showGrid)return;
+  const step=niceStep(70/view.scale);
+  ctx.lineWidth=1;
+  const x0=Math.floor(wx(0)/step)*step,x1=wx(W),y0=Math.floor(wy(H)/step)*step,y1=wy(0);
+  ctx.strokeStyle='rgba(110,140,255,.10)';ctx.beginPath();
+  for(let x=x0;x<=x1;x+=step){const X=sx(x);ctx.moveTo(X,0);ctx.lineTo(X,H);}
+  for(let y=y0;y<=y1;y+=step){const Y=sy(y);ctx.moveTo(0,Y);ctx.lineTo(W,Y);}
+  ctx.stroke();
+  ctx.strokeStyle='rgba(140,160,255,.28)';ctx.beginPath();ctx.moveTo(0,sy(0));ctx.lineTo(W,sy(0));ctx.moveTo(sx(0),0);ctx.lineTo(sx(0),H);ctx.stroke();
+  ctx.fillStyle='rgba(139,147,184,.75)';ctx.font='10px Consolas,monospace';
+  for(let x=x0;x<=x1;x+=step){if(Math.abs(x)<step/2)continue;ctx.fillText(fmt(x),sx(x)+3,sy(0)+12);}
+  for(let y=y0;y<=y1;y+=step){if(Math.abs(y)<step/2)continue;ctx.fillText(fmt(y),sx(0)+4,sy(y)-3);}
+}
+function niceStep(v){const p=Math.pow(10,Math.floor(Math.log10(v)));const m=v/p;return (m<1.5?1:m<3.5?2:m<7.5?5:10)*p;}
+function fmt(v){return Math.abs(v)>=1000?v.toExponential(1):+v.toFixed(2)+'';}
+function glow(color,blur){ctx.shadowColor=color;ctx.shadowBlur=blur;}
+function noGlow(){ctx.shadowBlur=0;}
+function drawCurves(){
+  for(const c of curves){
+    ctx.strokeStyle=c.color;ctx.lineWidth=2;glow(c.color,10);ctx.beginPath();
+    const x0=wx(0),x1=wx(W),y0=wy(H),y1=wy(0);
+    if(c.kind==='y'){let started=false;for(let X=0;X<=W;X+=2){const x=wx(X),y=c.f(x,0,0);if(!isFinite(y)){started=false;continue;}const Y=sy(y);if(Y<-2000||Y>H+2000){started=false;continue;}if(!started){ctx.moveTo(X,Y);started=true;}else ctx.lineTo(X,Y);}}
+    else if(c.kind==='x'){let started=false;for(let Y=0;Y<=H;Y+=2){const y=wy(Y),x=c.f(0,y,0);if(!isFinite(x)){started=false;continue;}const X=sx(x);if(!started){ctx.moveTo(X,Y);started=true;}else ctx.lineTo(X,Y);}}
+    else if(c.kind==='r'){for(let t=0;t<=Math.PI*2+0.01;t+=0.01){const r=c.f(0,0,t);const X=sx(r*Math.cos(t)),Y=sy(r*Math.sin(t));t===0?ctx.moveTo(X,Y):ctx.lineTo(X,Y);}}
+    else if(c.kind==='param'){for(let t=0;t<=Math.PI*2+0.01;t+=0.008){const X=sx(c.fx(0,0,t)),Y=sy(c.fy(0,0,t));t===0?ctx.moveTo(X,Y):ctx.lineTo(X,Y);}}
+    else { // implicit marching squares
+      const N=90,dx=(x1-x0)/N,dy=(y1-y0)/N;
+      const val=(i,j)=>c.f(x0+i*dx,y0+j*dy,0);
+      for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+        const a=val(i,j),b=val(i+1,j),cc=val(i+1,j+1),d=val(i,j+1);
+        const ptsE=[];
+        const edge=(v1,v2,xa,ya,xb,yb)=>{if((v1<0)!==(v2<0)){const t=v1/(v1-v2);ptsE.push([xa+(xb-xa)*t,ya+(yb-ya)*t]);}};
+        edge(a,b,x0+i*dx,y0+j*dy,x0+(i+1)*dx,y0+j*dy);
+        edge(b,cc,x0+(i+1)*dx,y0+j*dy,x0+(i+1)*dx,y0+(j+1)*dy);
+        edge(cc,d,x0+(i+1)*dx,y0+(j+1)*dy,x0+i*dx,y0+(j+1)*dy);
+        edge(d,a,x0+i*dx,y0+(j+1)*dy,x0+i*dx,y0+j*dy);
+        if(ptsE.length>=2){ctx.moveTo(sx(ptsE[0][0]),sy(ptsE[0][1]));ctx.lineTo(sx(ptsE[1][0]),sy(ptsE[1][1]));}
+      }}
+    ctx.stroke();noGlow();
+    ctx.fillStyle=c.color;ctx.font='11px Consolas,monospace';ctx.fillText(c.src,12,H-40-curves.indexOf(c)*16);
+  }
+}
+function drawObjs(){
+  for(const s of segs){const a=resolve(ptById(s.a)),b=resolve(ptById(s.b));if(!a||!b)continue;ctx.strokeStyle='rgba(160,180,255,.8)';ctx.lineWidth=1.6;glow('#6ea8ff',6);ctx.beginPath();ctx.moveTo(sx(a.x),sy(a.y));ctx.lineTo(sx(b.x),sy(b.y));ctx.stroke();noGlow();}
+  for(const l of lines){const L=lineOf(l);if(!L)continue;const len=Math.hypot(L.dx,L.dy)||1;const ux=L.dx/len,uy=L.dy/len;const ext=(W+H)/view.scale;ctx.strokeStyle=l.type==='perp'?'rgba(255,212,121,.7)':l.type==='para'?'rgba(127,240,212,.7)':'rgba(160,180,255,.55)';ctx.lineWidth=1.3;ctx.setLineDash(l.type==='line'?[]:[6,5]);ctx.beginPath();ctx.moveTo(sx(L.px-ux*ext),sy(L.py-uy*ext));ctx.lineTo(sx(L.px+ux*ext),sy(L.py+uy*ext));ctx.stroke();ctx.setLineDash([]);}
+  for(const c of circles){const o=resolve(ptById(c.c)),r=resolve(ptById(c.r));if(!o||!r)continue;const R=Math.hypot(r.x-o.x,r.y-o.y)*view.scale;ctx.strokeStyle='rgba(201,166,255,.8)';ctx.lineWidth=1.6;glow('#c9a6ff',8);ctx.beginPath();ctx.arc(sx(o.x),sy(o.y),R,0,Math.PI*2);ctx.stroke();noGlow();}
+}
+function drawTrails(){
+  for(const p of pts){if(!p.trail||p.trail.length<2)continue;
+    ctx.lineWidth=2;glow(p.color,8);
+    const n=p.trail.length;
+    for(let i=1;i<n;i+=1){const a=p.trail[i-1],b=p.trail[i];ctx.strokeStyle=p.color;ctx.globalAlpha=Math.max(0.06,i/n);ctx.beginPath();ctx.moveTo(sx(a[0]),sy(a[1]));ctx.lineTo(sx(b[0]),sy(b[1]));ctx.stroke();}
+    ctx.globalAlpha=1;noGlow();}
+}
+function drawPoints(){
+  for(const p0 of pts){const p=resolve(p0);const X=sx(p.x),Y=sy(p.y);
+    const drv=p.kind!=='free';
+    ctx.fillStyle=p.color;glow(p.color,12);ctx.beginPath();ctx.arc(X,Y,sel===p?7:5,0,Math.PI*2);ctx.fill();noGlow();
+    ctx.fillStyle='#0b0e1a';ctx.beginPath();ctx.arc(X,Y,2,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=drv?p.color:'#dfe6ff';ctx.font='12px "Microsoft YaHei",sans-serif';ctx.fillText(p.label,X+9,Y-8);
+    if(sel===p){ctx.strokeStyle=p.color;ctx.lineWidth=1;ctx.beginPath();ctx.arc(X,Y,11,0,Math.PI*2);ctx.stroke();}}
+}
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0b0e1a';ctx.fillRect(0,0,W,H);
+  drawGrid();drawCurves();drawObjs();drawTrails();drawPoints();
+  const hud=document.getElementById('hud');
+  hud.innerHTML='缩放 <b>'+view.scale.toFixed(0)+'px/单位</b> · 对象 <b>'+(pts.length+segs.length+lines.length+circles.length+curves.length)+'</b> · '+(playing?'<b>播放中</b>':'已暂停');
+}
+/* ============ 动画（默认暂停，动点自建） ============ */
+let last=performance.now();
+function tick(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(playing){for(const p of pts){
+    if(p.kind==='oncircle'){p.ang+=dt*speed*(p.spd||1);}
+    else if(p.kind==='onseg'){p.t+=dt*speed*(p.spd||0.4);if(p.t>1)p.t-=1;if(p.t<0)p.t+=1;}
+    else if(p.kind==='oncurve'){p.u+=dt*speed*(p.spd||1);const b=blockById(p.bid);const c=b&&b.curve;if(c&&c.kind==='y'&&p.u>wx(W))p.u=wx(0);if(c&&(c.kind==='param'||c.kind==='r')&&p.u>Math.PI*2)p.u-=Math.PI*2;}
+  }}
+  for(const p of pts){resolve(p);
+    if(traceOn&&(p.kind==='oncircle'||p.kind==='onseg'||p.kind==='oncurve'||p.kind==='mid'||p.kind==='inter'||p.kind==='param2')){
+      if(!p.trail)p.trail=[];
+      const tr=p.trail;const lastP=tr[tr.length-1];
+      if(!lastP||Math.hypot(lastP[0]-p.x,lastP[1]-p.y)>0.004){tr.push([p.x,p.y]);if(tr.length>trailMax)tr.splice(0,tr.length-trailMax);}
+    }}
+  draw();updateMeas();
+  requestAnimationFrame(tick);
+}
+/* ============ 度量 ============ */
+function updateMeas(){
+  const el=document.getElementById('meas');const out=[];
+  if(sel){const p=resolve(sel);out.push(sel.label+' = ('+p.x.toFixed(2)+', '+p.y.toFixed(2)+')');
+    if(sel.kind==='oncircle')out.push('圆心角 = '+(sel.ang*180/Math.PI).toFixed(1)+'°');
+    if(sel.kind==='onseg')out.push('参数 t = '+sel.t.toFixed(3));
+    if(sel.kind==='oncurve')out.push('参数 u = '+sel.u.toFixed(3));}
+  const A=pts.find(p=>p.label==='A'),B=pts.find(p=>p.label==='B'),P=pts.find(p=>p.label==='P');
+  if(curPreset>=0&&A&&B&&P&&PRESETS[curPreset].name.startsWith('将军')){const a=resolve(A),b=resolve(B),p=resolve(P);out.push('AP+PB = '+(Math.hypot(a.x-p.x,a.y-p.y)+Math.hypot(b.x-p.x,b.y-p.y)).toFixed(3));}
+  if(curPreset>=0&&A&&B&&P&&PRESETS[curPreset].name.startsWith('直角')){const a=resolve(A),b=resolve(B),p=resolve(P);const v1=[a.x-p.x,a.y-p.y],v2=[b.x-p.x,b.y-p.y];const ang=Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)||1)))*180/Math.PI);out.push('∠APB = '+ang.toFixed(2)+'°');}
+  for(const s of segs){const a=resolve(ptById(s.a)),b=resolve(ptById(s.b));if(a&&b&&sel&&(sel.id===s.a||sel.id===s.b))out.push('|'+a.label+b.label+'| = '+Math.hypot(a.x-b.x,a.y-b.y).toFixed(3));}
+  el.textContent=out.join('\n')||'（选中点/线后显示坐标、距离、长度）';
+}
+/* ============ 交互 ============ */
+function pick(X,Y){let best=null,bd=14;for(const p0 of pts){const p=resolve(p0);const d=Math.hypot(sx(p.x)-X,sy(p.y)-Y);if(d<bd){bd=d;best=p;}}return best;}
+cv.addEventListener('mousedown',e=>{
+  const X=e.offsetX,Y=e.offsetY;mouse.down=true;
+  if(e.button===2)return;
+  const hit=pick(X,Y);
+  if(tool==='select'){if(hit&&(hit.kind==='free'||hit.kind==='oncircle'||hit.kind==='onseg'||hit.kind==='oncurve')){mouse.drag=hit;sel=hit;}else if(hit){sel=hit;}else{mouse.pan={X,Y,cx:view.cx,cy:view.cy};sel=null;}}
+  else handleTool(X,Y,hit);
+  refreshList();
+});
+cv.addEventListener('mousemove',e=>{
+  const X=e.offsetX,Y=e.offsetY;mouse.x=X;mouse.y=Y;
+  if(mouse.drag){const p=mouse.drag;const x=wx(X),y=wy(Y);
+    if(p.kind==='free'){p.x=x;p.y=y;}
+    else if(p.kind==='oncircle'){const c=resolve(ptById(p.c));p.ang=Math.atan2(y-c.y,x-c.x);}
+    else if(p.kind==='onseg'){const a=resolve(ptById(p.a)),b=resolve(ptById(p.b));const dx=b.x-a.x,dy=b.y-a.y;p.t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));}
+    else if(p.kind==='oncurve'){const b=blockById(p.bid);if(b&&b.curve){const u=curveNearestU(b.curve,x,y);if(u!=null)p.u=u;}}}
+  else if(mouse.pan){view.cx=mouse.pan.cx-(X-mouse.pan.X)/view.scale;view.cy=mouse.pan.cy+(Y-mouse.pan.Y)/view.scale;}
+});
+window.addEventListener('mouseup',()=>{mouse.down=false;mouse.drag=null;mouse.pan=null;});
+cv.addEventListener('dblclick',e=>{if(tool==='select'){addPoint({kind:'free',x:wx(e.offsetX),y:wy(e.offsetY)});refreshList();}});
+cv.addEventListener('contextmenu',e=>{e.preventDefault();const hit=pick(e.offsetX,e.offsetY);if(hit){deleteObj(hit.id);refreshList();}});
+cv.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY<0?1.15:1/1.15;const x=wx(e.offsetX),y=wy(e.offsetY);view.scale=Math.max(8,Math.min(600,view.scale*f));view.cx=x-(e.offsetX-W/2)/view.scale;view.cy=y+(e.offsetY-H/2)/view.scale;},{passive:false});
+function handleTool(X,Y,hit){
+  const x=wx(X),y=wy(Y);
+  const need=(n,msg)=>{document.getElementById('toolHint').textContent=msg;};
+  if(tool==='point'){addPoint({kind:'free',x,y});need(0,'已添加自由点。');return;}
+  if(tool==='mid'){if(hit)pending.push(hit);if(pending.length===2){addPoint({kind:'mid',a:pending[0].id,b:pending[1].id,label:'M'});pending=[];need(0,'中点已构造。');}else need(0,'中点：依次点击两个点（1/2）。');return;}
+  if(tool==='seg'||tool==='line'){if(hit)pending.push(hit);if(pending.length===2){const o={id:++pid,type:tool,a:pending[0].id,b:pending[1].id};(tool==='seg'?segs:lines).push(o);pending=[];need(0,'已构造。');}else need(0,'依次点击两个端点（1/2）。');return;}
+  if(tool==='circle'){if(hit)pending.push(hit);if(pending.length===2){circles.push({id:++pid,type:'circle',c:pending[0].id,r:pending[1].id});pending=[];need(0,'圆已构造。');}else need(0,'圆：先点圆心，再点半径点（1/2）。');return;}
+  if(tool==='perp'||tool==='para'){
+    if(!pending.line){const l=hitLine(X,Y);if(l){pending.line=l;need(0,'已选基准线，再点击一个点。');}else need(0,'先点击一条线/线段。');return;}
+    if(hit){lines.push({id:++pid,type:tool,base:pending.line.id,p:hit.id});pending={};need(0,'已构造。');}return;}
+  if(tool==='inter'){const o=hitLine(X,Y)||hitCircle(X,Y);if(o)pending.push(o);if(pending.length===2){addPoint({kind:'inter',o1:pending[0].id,o2:pending[1].id,label:'X'});pending=[];need(0,'交点已构造。');}else need(0,'交点：依次点击两条线/圆（1/2）。');return;}
+  if(tool==='reflect'){if(!pending.pt){if(hit){pending.pt=hit;need(0,'已选点，再点击对称轴直线。');}return;}const l=hitLine(X,Y);if(l){addPoint({kind:'reflect',m:pending.pt.id,line:l.id,label:'R'});pending={};need(0,'对称点已构造。');}return;}
+  if(tool==='oncircle'){const c=hitCircle(X,Y);if(c){const o=resolve(ptById(c.c));addPoint({kind:'oncircle',c:c.c,r:c.r,ang:Math.atan2(y-o.y,x-o.x),spd:1});need(0,'圆上动点已添加：点播放或拖拽它。');}else need(0,'点击一个圆，在其上生成动点。');return;}
+  if(tool==='onseg'){const l=hitLine(X,Y);if(l&&(l.type==='seg'||l.type==='line')){const a=resolve(ptById(l.a)),b=resolve(ptById(l.b));const dx=b.x-a.x,dy=b.y-a.y;const t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));addPoint({kind:'onseg',a:l.a,b:l.b,t,spd:0.4});need(0,'线上动点已添加：点播放或拖拽它。');}else need(0,'点击一条线段/直线，在其上生成动点。');return;}
+  if(tool==='oncurve'){const h=hitCurve(X,Y);if(h){addPoint({kind:'oncurve',bid:h.b.id,u:h.u,spd:1});need(0,'曲线动点已添加：点播放或拖拽它。');}else need(0,'点击一条函数/极坐标/参数曲线（隐式曲线不支持动点）。');return;}
+}
+function hitLine(X,Y){let best=null,bd=8;for(const l of [...lines,...segs]){const L=lineOf(l);if(!L)continue;const len=Math.hypot(L.dx,L.dy)||1;const t=((wx(X)-L.px)*L.dx+(wy(Y)-L.py)*L.dy)/(len*len);const fx=L.px+L.dx*t,fy=L.py+L.dy*t;const d=Math.hypot(sx(fx)-X,sy(fy)-Y);if(d<bd){bd=d;best=l;}}return best;}
+function hitCircle(X,Y){for(const c of circles){const o=resolve(ptById(c.c)),r=resolve(ptById(c.r));if(!o||!r)continue;const R=Math.hypot(r.x-o.x,r.y-o.y)*view.scale;const d=Math.abs(Math.hypot(sx(o.x)-X,sy(o.y)-Y)-R);if(d<8)return c;}return null;}
+function curvePoint(c,u){if(c.kind==='y')return {x:u,y:c.f(u,0,0)};if(c.kind==='r'){const r=c.f(0,0,u);return {x:r*Math.cos(u),y:r*Math.sin(u)};}return {x:c.fx(0,0,u),y:c.fy(0,0,u)};}
+function curveNearestU(c,x,y){
+  let lo,hi;
+  if(c.kind==='y'){lo=wx(0);hi=wx(W);}else {lo=0;hi=Math.PI*2;}
+  const step=(hi-lo)/240;
+  let bu=null,bd=1e18;
+  for(let u=lo;u<=hi;u+=step){const q=curvePoint(c,u);if(!isFinite(q.x)||!isFinite(q.y))continue;const d=(q.x-x)*(q.x-x)+(q.y-y)*(q.y-y);if(d<bd){bd=d;bu=u;}}
+  if(bu==null)return null;
+  for(let k=1;k<=3;k++){const s=step/Math.pow(8,k);for(let u=bu-s*4;u<=bu+s*4;u+=s){const q=curvePoint(c,u);if(!isFinite(q.x)||!isFinite(q.y))continue;const d=(q.x-x)*(q.x-x)+(q.y-y)*(q.y-y);if(d<bd){bd=d;bu=u;}}}
+  return bu;
+}
+function hitCurve(X,Y){let best=null,bd=10,bu=0;
+  for(const b of blocks){const c=b.curve;if(!b.visible||!c||c.kind==='implicit'||c.kind==='x')continue;
+    const u=curveNearestU(c,wx(X),wy(Y));if(u==null)continue;
+    const q=curvePoint(c,u);const d=Math.hypot(sx(q.x)-X,sy(q.y)-Y);if(d<bd){bd=d;best=b;bu=u;}}
+  return best?{b:best,u:bu}:null;
+}
+function deleteObj(id){
+  pts=pts.filter(p=>p.id!==id);segs=segs.filter(s=>s.id!==id&&s.a!==id&&s.b!==id);lines=lines.filter(l=>l.id!==id&&l.a!==id&&l.b!==id&&l.p!==id&&l.base!==id);circles=circles.filter(c=>c.id!==id&&c.c!==id&&c.r!==id);
+  pts=pts.filter(p=>!(p.a===id||p.b===id||p.c===id||p.r===id||p.m===id||p.o1===id||p.o2===id||p.line===id||p.px===id||p.qy===id));
+  if(sel&&sel.id===id)sel=null;
+}
+/* ============ UI ============ */
+let curPreset=-1;
+const presetSel=document.getElementById('preset');
+{const o=document.createElement('option');o.value=-1;o.textContent='空白画布 · 自己构造';presetSel.appendChild(o);}
+PRESETS.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p.name;presetSel.appendChild(o);});
+presetSel.value='-1';
+presetSel.addEventListener('change',()=>{curPreset=+presetSel.value;if(curPreset<0)clearAll();else loadPreset(curPreset);});
+document.getElementById('bPlay').addEventListener('click',e=>{playing=!playing;e.target.textContent=playing?'暂停':'播放';});
+document.getElementById('bTrace').addEventListener('click',e=>{traceOn=!traceOn;e.target.textContent='轨迹：'+(traceOn?'开':'关');});
+document.getElementById('bClear').addEventListener('click',()=>{pts.forEach(p=>p.trail=[]);});
+const pSpeed=document.getElementById('pSpeed'),pTrail=document.getElementById('pTrail');
+pSpeed.addEventListener('input',()=>{speed=pSpeed.value/100;document.getElementById('oSpeed').textContent=speed.toFixed(2);});
+pTrail.addEventListener('input',()=>{trailMax=+pTrail.value;document.getElementById('oTrail').textContent=trailMax;});
+document.getElementById('pMspd').addEventListener('input',e=>{if(sel&&(sel.kind==='oncircle'||sel.kind==='onseg'||sel.kind==='oncurve')){sel.spd=e.target.value/100;document.getElementById('oMspd').textContent=sel.spd.toFixed(2);}});
+function syncMover(){
+  const m=sel&&(sel.kind==='oncircle'||sel.kind==='onseg'||sel.kind==='oncurve')?sel:null;
+  document.getElementById('moverRow').style.display=m?'flex':'none';
+  if(m){const s=Math.round((m.spd==null?1:m.spd)*100);document.getElementById('pMspd').value=s;document.getElementById('oMspd').textContent=(s/100).toFixed(2);}
+}
+document.getElementById('pGrid').addEventListener('input',e=>{showGrid=e.target.value==='1';document.getElementById('oGrid').textContent=showGrid?'开':'关';});
+document.getElementById('bAddF').addEventListener('click',()=>{addBlock('');const ins=document.querySelectorAll('#fBlocks .fb input');const last=ins[ins.length-1];if(last)last.focus();});
+document.getElementById('bClearF').addEventListener('click',()=>{blocks=[];pts=pts.filter(p=>p.bid==null);rebuildCurves();renderBlocks();refreshList();showErr('');});
+document.querySelectorAll('.chips [data-f]').forEach(b=>b.addEventListener('click',()=>addBlock(b.dataset.f)));
+document.querySelectorAll('#tools [data-t]').forEach(b=>b.addEventListener('click',()=>{tool=b.dataset.t;pending=[];document.getElementById('toolHint').textContent={select:'选择模式：拖拽动点/自由点。',point:'点击空白添加自由点。',mid:'依次点击两个点构造中点。',seg:'依次点击两点构造线段。',line:'依次点击两点构造直线。',circle:'先圆心后半径点。',perp:'先点基准线，再点外一点。',para:'先点基准线，再点外一点。',inter:'依次点击两条线/圆。',reflect:'先点被反射点，再点直线。',oncircle:'点击一个圆，在其上生成动点。',onseg:'点击一条线段/直线，在其上生成动点。',oncurve:'点击一条曲线，在其上生成动点。'}[tool];}));
+function refreshList(){
+  const el=document.getElementById('objList');el.innerHTML='';
+  const items=[...pts.map(p=>[p.id,p.label+'（'+({free:'自由点',oncircle:'圆上动点',onseg:'线上动点',mid:'中点',inter:'交点',reflect:'对称点',param2:'合成点',oncurve:'曲线动点'}[p.kind]||p.kind)+'）']),...segs.map(s=>[s.id,'线段']),...lines.map(l=>[l.id,l.type==='perp'?'垂线':l.type==='para'?'平行线':'直线']),...circles.map(c=>[c.id,'圆']),...blocks.filter(b=>b.curve).map(b=>['b'+b.id,'曲线 '+b.curve.src])];
+  items.forEach(([id,name])=>{const d=document.createElement('div');d.className='it';d.innerHTML='<span>'+name+'</span><span class="del">×</span>';d.querySelector('.del').addEventListener('click',()=>{if(typeof id==='string'){removeBlock(+id.slice(1));}else deleteObj(id);refreshList();});d.addEventListener('click',()=>{const p=ptById(id);if(p)sel=p;});el.appendChild(d);});
+  syncMover();
+}
+document.getElementById('bShot').addEventListener('click',()=>{const a=document.createElement('a');a.download='geolab_'+Date.now()+'.png';a.href=cv.toDataURL('image/png');a.click();});
+function serialize(){return JSON.stringify({v:2,view,pts,segs,lines,circles,blocks:blocks.map(b=>({src:b.src,color:b.color,visible:b.visible})),curves:curves.map(c=>c.src),speed,trailMax});}
+document.getElementById('bExp').addEventListener('click',()=>{const a=document.createElement('a');a.download='geolab_project.json';a.href=URL.createObjectURL(new Blob([serialize()],{type:'application/json'}));a.click();});
+document.getElementById('bImp').addEventListener('click',()=>document.getElementById('fImp').click());
+document.getElementById('fImp').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{deserialize(JSON.parse(r.result));}catch(err){showErr('导入失败：'+err.message);}};r.readAsText(f);});
+function deserialize(o){
+  pts=o.pts||[];segs=o.segs||[];lines=o.lines||[];circles=o.circles||[];blocks=[];bid=0;
+  const bs=o.blocks||(o.curves||[]).map(s=>({src:s}));
+  bs.forEach(bo=>addBlock(bo.src,{color:bo.color,visible:bo.visible!==false}));
+  pid=Math.max(0,...pts.map(p=>p.id),...segs.map(s=>s.id),...lines.map(l=>l.id),...circles.map(c=>c.id));
+  Object.assign(view,o.view||{});speed=o.speed||0.6;trailMax=o.trailMax||2400;
+  playing=false;document.getElementById('bPlay').textContent='播放';
+  pSpeed.value=Math.round(speed*100);document.getElementById('oSpeed').textContent=speed.toFixed(2);
+  pTrail.value=trailMax;document.getElementById('oTrail').textContent=trailMax;
+  renderBlocks();refreshList();
+}
+document.getElementById('bLink').addEventListener('click',e=>{const s=btoa(unescape(encodeURIComponent(serialize())));const url=location.origin+location.pathname+'#s='+s;navigator.clipboard.writeText(url).then(()=>{e.target.textContent='已复制！';setTimeout(()=>e.target.textContent='复制种子链接',1500);});});
+document.getElementById('bResetView').addEventListener('click',()=>{view.cx=0;view.cy=0;view.scale=60;});
+window.addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.code==='Space'){e.preventDefault();playing=!playing;document.getElementById('bPlay').textContent=playing?'暂停':'播放';}if(e.key==='Delete'&&sel){deleteObj(sel.id);refreshList();}});
+if(location.hash.startsWith('#s=')){try{deserialize(JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))));}catch(e){clearAll();}}
+else clearAll();
+document.getElementById('oSpeed').textContent=speed.toFixed(2);document.getElementById('oTrail').textContent=trailMax;
+resize();requestAnimationFrame(tick);
+</script>
+</body>
+</html>
