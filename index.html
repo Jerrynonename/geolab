@@ -51,13 +51,37 @@ a{color:var(--ac);text-decoration:none}a:hover{text-decoration:underline}
 .fb .fe{font-size:11px;color:#ff8fa8;margin:-2px 0 6px 18px;white-space:pre-line}
 #moverRow{display:none}
 footer{margin-top:14px;font-size:11px;color:var(--dim)}
+#panelBtn{display:none;position:absolute;right:12px;top:12px;z-index:5;padding:9px 14px;font-size:13px}
+canvas{touch-action:none}
+.tplrow{display:flex;gap:6px;align-items:center;margin:6px 0 2px 18px;flex-wrap:wrap}
+.tplrow .tl{font-size:10px;color:var(--dim);flex:0 0 100%}
+.tplrow .tpl{padding:4px 8px;font-size:11px}
+.tplrow .syms{display:flex;gap:4px;flex-wrap:wrap}
+.tplrow .syms button{padding:4px 8px;font-size:12px;font-family:Consolas,monospace}
+@media (max-width:860px){
+  body{flex-direction:column}
+  #stage{flex:1 1 auto;min-height:0}
+  aside{width:100%;min-width:0;flex:0 0 46%;height:auto;border-left:none;border-top:1px solid var(--line);padding:12px 12px 20px}
+  #panelBtn{display:block}
+  body.panelHide aside{display:none}
+  #tip{display:none}
+  #hud{font-size:11px;left:10px;top:10px;padding:6px 10px;max-width:68%}
+  button{padding:9px 10px}
+  .chips button{padding:8px 10px;font-size:12px}
+  .btns button{flex:1 1 40%}
+  select,input[type=text],textarea{font-size:16px;padding:9px}
+  h1{font-size:18px}
+  .sub{margin:2px 0 8px}
+  h2{margin:10px 0 6px}
+}
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="cv"></canvas>
   <div id="hud"></div>
-  <div id="tip">拖拽动点 · 滚轮缩放 · 空白处拖动平移 · 双击添加自由点 · 右键删除对象 · 动点自建后点播放</div>
+  <button id="panelBtn">面板</button>
+  <div id="tip">拖拽动点 · 滚轮缩放 · 空白处拖动平移 · 双击添加自由点 · 右键删除对象 · 动点自建后点播放 · 触摸：单指拖拽/双指缩放/双触加点/长按删除</div>
 </div>
 <aside>
   <h1>几何画板 GeoLab</h1>
@@ -245,10 +269,28 @@ function renderBlocks(){
     const del=document.createElement('button');del.className='del';del.textContent='×';del.title='删除该区块';
     del.addEventListener('click',()=>removeBlock(b.id));
     row.append(sw,inp,badge,tg,del);wrap.appendChild(row);wrap.appendChild(fe);
+    const tr=document.createElement('div');tr.className='tplrow';
+    const tl=document.createElement('span');tl.className='tl';tl.textContent='模板（只填数字）：';tr.appendChild(tl);
+    TPLS.forEach(t=>{const btn=document.createElement('button');btn.className='tpl';btn.textContent=t.label;btn.title='套用 '+t.label+'，数字位已选中，直接输入';
+      btn.addEventListener('click',()=>{const s=t.make();inp.value=s.v;b.src=s.v;compileBlock(b);rebuildCurves();renderBlocks();refreshList();
+        const ins=document.querySelectorAll('#fBlocks .fb input');const el2=ins[blocks.indexOf(b)];if(el2){el2.focus();el2.setSelectionRange(s.sel[0],s.sel[1]);}});
+      tr.appendChild(btn);});
+    const sy=document.createElement('div');sy.className='syms';
+    [['x','x'],['^','^'],['√','sqrt('],['(','('],[')',')'],['π','pi'],['θ','t'],[';',';']].forEach(([lab,txt])=>{const sb=document.createElement('button');sb.textContent=lab;sb.title='插入 '+txt;
+      sb.addEventListener('click',()=>{const a=inp.selectionStart==null?inp.value.length:inp.selectionStart,z=inp.selectionEnd==null?a:inp.selectionEnd;inp.value=inp.value.slice(0,a)+txt+inp.value.slice(z);b.src=inp.value;inp.focus();const c=a+txt.length;inp.setSelectionRange(c,c);inp.dispatchEvent(new Event('input'));});
+      sy.appendChild(sb);});
+    tr.appendChild(sy);wrap.appendChild(tr);
   });
   if(!blocks.length){const d=document.createElement('div');d.className='hint';d.textContent='暂无公式区块：点「＋ 添加公式区块」或下方示例芯片，每块独立绘制。';wrap.appendChild(d);}
 }
 function showErr(s){document.getElementById('err').textContent=s;}
+const TPLS=[
+ {label:'xⁿ',make(){const s='y=x^2';return {v:s,sel:[4,5]};}},
+ {label:'ⁿ√x',make(){const s='y=x^(1/2)';return {v:s,sel:[7,8]};}},
+ {label:'√(x+n)',make(){const s='y=sqrt(x+0)';return {v:s,sel:[9,10]};}},
+ {label:'n·sin(x)',make(){const s='y=1sin(x)';return {v:s,sel:[2,3]};}},
+ {label:'x²+n',make(){const s='y=x^2+0';return {v:s,sel:[6,7]};}}
+];
 /* ============ 示例（可选加载，默认暂停） ============ */
 const PRESETS=[
  {name:'弦上动点 · 中点轨迹（圆）',desc:'P 绕圆运动，M 为定点 A 与 P 的中点 → 轨迹是缩小的圆。拖动 A 观察轨迹圆随之变化。',build(){
@@ -431,19 +473,46 @@ cv.addEventListener('mousedown',e=>{
   else handleTool(X,Y,hit);
   refreshList();
 });
+function dragTo(X,Y){const p=mouse.drag;const x=wx(X),y=wy(Y);
+  if(p.kind==='free'){p.x=x;p.y=y;}
+  else if(p.kind==='oncircle'){const c=resolve(ptById(p.c));p.ang=Math.atan2(y-c.y,x-c.x);}
+  else if(p.kind==='onseg'){const a=resolve(ptById(p.a)),b=resolve(ptById(p.b));const dx=b.x-a.x,dy=b.y-a.y;p.t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));}
+  else if(p.kind==='oncurve'){const b=blockById(p.bid);if(b&&b.curve){const u=curveNearestU(b.curve,x,y);if(u!=null)p.u=u;}}}
 cv.addEventListener('mousemove',e=>{
   const X=e.offsetX,Y=e.offsetY;mouse.x=X;mouse.y=Y;
-  if(mouse.drag){const p=mouse.drag;const x=wx(X),y=wy(Y);
-    if(p.kind==='free'){p.x=x;p.y=y;}
-    else if(p.kind==='oncircle'){const c=resolve(ptById(p.c));p.ang=Math.atan2(y-c.y,x-c.x);}
-    else if(p.kind==='onseg'){const a=resolve(ptById(p.a)),b=resolve(ptById(p.b));const dx=b.x-a.x,dy=b.y-a.y;p.t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));}
-    else if(p.kind==='oncurve'){const b=blockById(p.bid);if(b&&b.curve){const u=curveNearestU(b.curve,x,y);if(u!=null)p.u=u;}}}
+  if(mouse.drag)dragTo(X,Y);
   else if(mouse.pan){view.cx=mouse.pan.cx-(X-mouse.pan.X)/view.scale;view.cy=mouse.pan.cy+(Y-mouse.pan.Y)/view.scale;}
 });
 window.addEventListener('mouseup',()=>{mouse.down=false;mouse.drag=null;mouse.pan=null;});
 cv.addEventListener('dblclick',e=>{if(tool==='select'){addPoint({kind:'free',x:wx(e.offsetX),y:wy(e.offsetY)});refreshList();}});
 cv.addEventListener('contextmenu',e=>{e.preventDefault();const hit=pick(e.offsetX,e.offsetY);if(hit){deleteObj(hit.id);refreshList();}});
 cv.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY<0?1.15:1/1.15;const x=wx(e.offsetX),y=wy(e.offsetY);view.scale=Math.max(8,Math.min(600,view.scale*f));view.cx=x-(e.offsetX-W/2)/view.scale;view.cy=y+(e.offsetY-H/2)/view.scale;},{passive:false});
+/* ============ 触摸（移动端） ============ */
+let tS=null;
+function tPos(t){const r=cv.getBoundingClientRect();return {X:t.clientX-r.left,Y:t.clientY-r.top};}
+cv.addEventListener('touchstart',e=>{e.preventDefault();
+  if(e.touches.length===1){const {X,Y}=tPos(e.touches[0]);const hit=pick(X,Y);
+    tS={X,Y,t:Date.now(),moved:false,pinch:false,lp:setTimeout(()=>{if(tS&&!tS.moved&&!tS.pinch){const h=pick(tS.X,tS.Y);if(h){deleteObj(h.id);refreshList();}tS=null;mouse.down=false;mouse.drag=null;mouse.pan=null;}},600)};
+    mouse.down=true;
+    if(tool==='select'){if(hit&&(hit.kind==='free'||hit.kind==='oncircle'||hit.kind==='onseg'||hit.kind==='oncurve')){mouse.drag=hit;sel=hit;}else if(hit){sel=hit;}else{mouse.pan={X,Y,cx:view.cx,cy:view.cy};sel=null;}}
+    else handleTool(X,Y,hit);
+    refreshList();
+  }else if(e.touches.length===2){if(tS&&tS.lp)clearTimeout(tS.lp);mouse.drag=null;mouse.pan=null;
+    const a=tPos(e.touches[0]),b=tPos(e.touches[1]);tS={pinch:true,d0:Math.hypot(a.X-b.X,a.Y-b.Y)||1,s0:view.scale};}
+},{passive:false});
+cv.addEventListener('touchmove',e=>{e.preventDefault();if(!tS)return;
+  if(tS.pinch&&e.touches.length===2){const a=tPos(e.touches[0]),b=tPos(e.touches[1]);const d=Math.hypot(a.X-b.X,a.Y-b.Y)||1;const mx=(a.X+b.X)/2,my=(a.Y+b.Y)/2;const x=wx(mx),y=wy(my);
+    view.scale=Math.max(8,Math.min(600,tS.s0*d/tS.d0));view.cx=x-(mx-W/2)/view.scale;view.cy=y+(my-H/2)/view.scale;return;}
+  if(e.touches.length===1&&!tS.pinch){const {X,Y}=tPos(e.touches[0]);if(Math.hypot(X-tS.X,Y-tS.Y)>8){tS.moved=true;if(tS.lp)clearTimeout(tS.lp);}
+    if(mouse.drag)dragTo(X,Y);else if(mouse.pan){view.cx=mouse.pan.cx-(X-mouse.pan.X)/view.scale;view.cy=mouse.pan.cy+(Y-mouse.pan.Y)/view.scale;}}
+},{passive:false});
+cv.addEventListener('touchend',e=>{e.preventDefault();
+  if(tS&&tS.lp)clearTimeout(tS.lp);
+  if(tS&&!tS.pinch&&!tS.moved&&Date.now()-tS.t<300){const now=Date.now();
+    if(tS.lastTap&&now-tS.lastTap<350&&tool==='select'){addPoint({kind:'free',x:wx(tS.X),y:wy(tS.Y)});refreshList();tS=null;}
+    else{tS.lastTap=now;mouse.down=false;mouse.drag=null;mouse.pan=null;return;}}
+  tS=null;mouse.down=false;mouse.drag=null;mouse.pan=null;
+},{passive:false});
 function handleTool(X,Y,hit){
   const x=wx(X),y=wy(Y);
   const need=(n,msg)=>{document.getElementById('toolHint').textContent=msg;};
@@ -532,6 +601,7 @@ function deserialize(o){
 }
 document.getElementById('bLink').addEventListener('click',e=>{const s=btoa(unescape(encodeURIComponent(serialize())));const url=location.origin+location.pathname+'#s='+s;navigator.clipboard.writeText(url).then(()=>{e.target.textContent='已复制！';setTimeout(()=>e.target.textContent='复制种子链接',1500);});});
 document.getElementById('bResetView').addEventListener('click',()=>{view.cx=0;view.cy=0;view.scale=60;});
+document.getElementById('panelBtn').addEventListener('click',()=>{document.body.classList.toggle('panelHide');resize();});
 window.addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.code==='Space'){e.preventDefault();playing=!playing;document.getElementById('bPlay').textContent=playing?'暂停':'播放';}if(e.key==='Delete'&&sel){deleteObj(sel.id);refreshList();}});
 if(location.hash.startsWith('#s=')){try{deserialize(JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))));}catch(e){clearAll();}}
 else clearAll();
